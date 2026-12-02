@@ -27,13 +27,7 @@ function AppContent() {
   const [reviewSummaries, setReviewSummaries] = useState<Record<string, ProductReviewSummary>>({});
   const [loading, setLoading] = useState(true);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [showSignIn, setShowSignIn] = useState(() => {
-    try {
-      return localStorage.getItem('protech-admin-auth') !== 'true';
-    } catch {
-      return true;
-    }
-  });
+  const [showSignIn, setShowSignIn] = useState(true);
   const [visitorChecked, setVisitorChecked] = useState(false);
   const [welcomeMessage, setWelcomeMessage] = useState<string | null>(null);
   const { setIsOpen, items, subtotal } = useCart();

@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Users, ShoppingCart, Mail, Phone, Clock, ArrowLeft, RefreshCw, Package, Eye, TrendingUp, Search, X, Repeat, MousePointerClick, MessageCircle, Send, Download, Smartphone, Monitor, Globe, Filter } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/format';
-const ADMIN_PASSWORD = "Protech2026";
 interface VisitorCart {
   id: string;
   session_id: string;
@@ -48,14 +47,6 @@ interface AdminDashboardProps {
 }
 
 export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
-  const [isAuthed, setIsAuthed] = useState(() => {
-    try {
-      return localStorage.getItem('protech-admin-auth') === 'true';
-    } catch {
-      return false;
-    }
-  });
-const [passInput, setPassInput] = useState("");
   const [visitors, setVisitors] = useState<VisitorCart[]>([]);
   const [installs, setInstalls] = useState<AppInstall[]>([]);
   const [loading, setLoading] = useState(true);
@@ -165,6 +156,65 @@ const [passInput, setPassInput] = useState("");
     ordered: 'text-[var(--accent-green)] border-[var(--accent-green)]/30 bg-[var(--accent-green)]/10',
   };
 
+  const installChart = useMemo(() => {
+    const days: Array<{ key: string; label: string; count: number }> = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push({ key: d.toISOString().slice(0, 10), label: d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), count: 0 });
+    }
+    const byKey = new Map(days.map((d) => [d.key, d]));
+    for (const install of installs) {
+      const entry = byKey.get(new Date(install.installed_at).toISOString().slice(0, 10));
+      if (entry) entry.count += 1;
+    }
+    return days;
+  }, [installs]);
+
+  const topViewed = useMemo(() => {
+    const tally = new Map<string, { name: string; count: number }>();
+    for (const v of visitors) {
+      for (const view of v.products_viewed || []) {
+        const entry = tally.get(view.product_id) || { name: view.name, count: 0 };
+        entry.count += 1;
+        tally.set(view.product_id, entry);
+      }
+    }
+    return [...tally.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  }, [visitors]);
+
+  const topCarted = useMemo(() => {
+    const tally = new Map<string, { name: string; count: number }>();
+    for (const v of visitors) {
+      for (const item of v.cart_items || []) {
+        const entry = tally.get(item.product_id) || { name: item.name, count: 0 };
+        entry.count += item.quantity;
+        tally.set(item.product_id, entry);
+      }
+    }
+    return [...tally.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  }, [visitors]);
+
+  const topOrdered = useMemo(() => {
+    const tally = new Map<string, { name: string; count: number }>();
+    for (const v of visitors) {
+      if (v.status !== 'ordered') continue;
+      for (const item of v.cart_items || []) {
+        const entry = tally.get(item.product_id) || { name: item.name, count: 0 };
+        entry.count += item.quantity;
+        tally.set(item.product_id, entry);
+      }
+    }
+    return [...tally.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  }, [visitors]);
+
+  const topProductCount = Math.max(
+    topViewed[0]?.count || 0,
+    topCarted[0]?.count || 0,
+    topOrdered[0]?.count || 0,
+    1
+  );
+
   const buildWhatsAppLink = (visitor: VisitorCart) => {
     const name = visitor.customer_name || 'there';
     const phone = visitor.customer_phone?.replace(/[^0-9]/g, '') || '';
@@ -208,18 +258,6 @@ const [passInput, setPassInput] = useState("");
 
     return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
-  if (!isAuthed) {
-    return (
-      <div style={{display:'flex', minHeight:'100vh', alignItems:'center', justifyContent:'center', background:'#111'}}>
-        <div style={{background:'white', padding:'30px', borderRadius:'16px', width:'90%', maxWidth:'340px'}}>
-          <h2 style={{fontWeight:'bold', fontSize:'22px', marginBottom:'10px'}}>Admin Login</h2>
-          <input type="password" placeholder="Password" value={passInput} onChange={(e)=>setPassInput(e.target.value)} style={{width:'100%', padding:'12px', border:'1px solid #ccc', borderRadius:'8px', marginBottom:'12px'}} />
-          <button onClick={()=>{ if(passInput === ADMIN_PASSWORD){ localStorage.setItem('protech-admin-auth', 'true'); setIsAuthed(true); } else { alert('Wrong password!'); } }} style={{width:'100%', background:'black', color:'white', padding:'12px', borderRadius:'8px', fontWeight:'bold'}}>Unlock</button>
-        </div>
-      </div>
-    );
-  }
-  
   return (
     <div className="min-h-screen pt-20 animate-fade-in">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -273,6 +311,40 @@ const [passInput, setPassInput] = useState("");
               <stat.icon className={`w-5 h-5 text-[var(--accent-${stat.color})] mb-2`} />
               <div className="text-2xl font-bold font-mono">{stat.value}</div>
               <div className="text-xs text-[var(--text-muted)] mt-0.5">{stat.label}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Product demand charts */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-8">
+          {[
+            { title: 'Most Viewed', subtitle: 'Product detail pages opened', data: topViewed, barClass: 'bg-[var(--accent-cyan)]' },
+            { title: 'Most Added to Cart', subtitle: 'Times placed in any cart', data: topCarted, barClass: 'bg-[var(--accent-amber)]' },
+            { title: 'Most Demanded', subtitle: 'Quantity on completed orders', data: topOrdered, barClass: 'bg-[var(--accent-green)]' },
+          ].map((chart) => (
+            <div key={chart.title} className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
+              <h3 className="font-semibold">{chart.title}</h3>
+              <p className="text-xs text-[var(--text-muted)] mb-4">{chart.subtitle}</p>
+              {chart.data.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)] py-6 text-center">No data yet.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {chart.data.map((entry, index) => (
+                    <div key={entry.name}>
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span className="truncate pr-2 font-medium">{index + 1}. {entry.name}</span>
+                        <span className="font-mono text-[var(--text-muted)]">{entry.count}</span>
+                      </div>
+                      <div className="h-2 rounded-full bg-[var(--bg-secondary)] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${chart.barClass} transition-all duration-500`}
+                          style={{ width: `${Math.max((entry.count / topProductCount) * 100, 4)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -448,6 +520,33 @@ const [passInput, setPassInput] = useState("");
             ({installFiltersActive ? `${filteredInstalls.length} of ${installs.length}` : installs.length})
           </span>
         </div>
+
+        {/* Daily installs chart */}
+        {installs.length > 0 && (
+          <div className="p-5 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] mb-4">
+            <h3 className="font-semibold">Downloads per day</h3>
+            <p className="text-xs text-[var(--text-muted)] mb-4">App installs over the last 14 days</p>
+            <div className="flex items-end gap-1.5 h-36">
+              {installChart.map((day) => {
+                const max = Math.max(...installChart.map((d) => d.count), 1);
+                return (
+                  <div key={day.key} className="flex-1 flex flex-col items-center gap-1 group relative min-w-0">
+                    <div
+                      className="w-full rounded-t gradient-cyan transition-all duration-500 min-h-[3px]"
+                      style={{ height: `${Math.max((day.count / max) * 100, 3)}%` }}
+                    />
+                    <span className="text-[9px] text-[var(--text-muted)] whitespace-nowrap overflow-hidden">
+                      {day.label.split(' ')[0]}
+                    </span>
+                    <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border)] text-[10px] whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
+                      {day.label}: {day.count} install{day.count !== 1 ? 's' : ''}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {installs.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 mb-4">
