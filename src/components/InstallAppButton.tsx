@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
+import { trackAppInstall } from '@/lib/installTracking';
 
 interface InstallAppButtonProps {
   className?: string;
@@ -21,6 +22,7 @@ export default function InstallAppButton({ className = '', compact = false, labe
       void promptInstall();
     } else {
       setShowHelp(true);
+      void trackAppInstall('ios-instructions');
     }
   };
 

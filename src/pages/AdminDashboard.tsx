@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Users, ShoppingCart, Mail, Phone, Clock, ArrowLeft, RefreshCw, Package, Eye, TrendingUp, Search, X, Repeat, MousePointerClick, MessageCircle, Send } from 'lucide-react';
+import { Users, ShoppingCart, Mail, Phone, Clock, ArrowLeft, RefreshCw, Package, Eye, TrendingUp, Search, X, Repeat, MousePointerClick, MessageCircle, Send, Download, Smartphone, Monitor, Globe } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/format';
 const ADMIN_PASSWORD = "Protech2026";
@@ -25,6 +25,24 @@ interface VisitorCart {
   updated_at: string;
 }
 
+interface AppInstall {
+  id: string;
+  installed_at: string;
+  session_id: string | null;
+  customer_email: string | null;
+  customer_name: string | null;
+  platform: string | null;
+  device_type: string | null;
+  browser: string | null;
+  os_version: string | null;
+  user_agent: string | null;
+  language: string | null;
+  screen_resolution: string | null;
+  timezone: string | null;
+  referrer: string | null;
+  install_method: string;
+}
+
 interface AdminDashboardProps {
   onNavigate: (page: string) => void;
 }
@@ -39,6 +57,7 @@ export default function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   });
 const [passInput, setPassInput] = useState("");
   const [visitors, setVisitors] = useState<VisitorCart[]>([]);
+  const [installs, setInstalls] = useState<AppInstall[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -59,9 +78,23 @@ const [passInput, setPassInput] = useState("");
     setLoading(false);
   }, []);
 
+  const fetchInstalls = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('app_installs')
+      .select('*')
+      .order('installed_at', { ascending: false });
+
+    if (error) {
+      console.error('Failed to load installs:', error);
+    } else if (data) {
+      setInstalls(data as AppInstall[]);
+    }
+  }, []);
+
   useEffect(() => {
     fetchVisitors();
-  }, [fetchVisitors]);
+    fetchInstalls();
+  }, [fetchVisitors, fetchInstalls]);
 
   const filtered = visitors.filter((v) => {
     if (statusFilter !== 'all' && v.status !== statusFilter) return false;
@@ -180,7 +213,7 @@ const [passInput, setPassInput] = useState("");
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={fetchVisitors}
+              onClick={() => { fetchVisitors(); fetchInstalls(); }}
               disabled={loading}
               className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[var(--border-light)] text-sm font-medium hover:border-[var(--accent-cyan)]/50 transition-all"
             >
@@ -208,6 +241,7 @@ const [passInput, setPassInput] = useState("");
             { label: 'Ordered', value: stats.ordered, icon: Package, color: 'green' },
             { label: 'Products Viewed', value: stats.totalViews, icon: MousePointerClick, color: 'cyan' },
             { label: 'With Carts', value: stats.withCarts, icon: ShoppingCart, color: 'cyan' },
+            { label: 'App Installs', value: installs.length, icon: Download, color: 'green' },
           ].map((stat) => (
             <div
               key={stat.label}
@@ -376,6 +410,114 @@ const [passInput, setPassInput] = useState("");
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </div>
+
+      {/* App Installs */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12">
+        <div className="flex items-center gap-2 mb-4 mt-8">
+          <Download className="w-5 h-5 text-[var(--accent-cyan)]" />
+          <h2 className="text-xl font-bold font-display">
+            App <span className="gradient-text-cyan">Installs</span>
+          </h2>
+          <span className="text-sm text-[var(--text-muted)]">({installs.length})</span>
+        </div>
+
+        {loading ? (
+          <div className="h-24 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shimmer" />
+        ) : installs.length === 0 ? (
+          <div className="text-center py-12 rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
+            <Smartphone className="w-8 h-8 text-[var(--text-muted)] mx-auto mb-2" />
+            <p className="text-[var(--text-secondary)]">No app installs yet.</p>
+            <p className="text-sm text-[var(--text-muted)] mt-1">Installs are recorded when someone adds the app to their device.</p>
+          </div>
+        ) : (
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--border)] text-left text-xs uppercase tracking-wider text-[var(--text-muted)]">
+                    <th className="px-4 py-3 font-medium">Date &amp; Time</th>
+                    <th className="px-4 py-3 font-medium">Device</th>
+                    <th className="px-4 py-3 font-medium hidden md:table-cell">Browser</th>
+                    <th className="px-4 py-3 font-medium hidden lg:table-cell">Screen</th>
+                    <th className="px-4 py-3 font-medium hidden lg:table-cell">Language</th>
+                    <th className="px-4 py-3 font-medium hidden md:table-cell">Installed By</th>
+                    <th className="px-4 py-3 font-medium">Visitor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {installs.map((install) => (
+                    <tr
+                      key={install.id}
+                      className="border-b border-[var(--border)] last:border-b-0 hover:bg-white/[0.03] transition-colors"
+                    >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="font-medium">
+                          {new Date(install.installed_at).toLocaleDateString(undefined, {
+                            year: 'numeric', month: 'short', day: 'numeric',
+                          })}
+                        </div>
+                        <div className="text-xs text-[var(--text-muted)] font-mono">
+                          {new Date(install.installed_at).toLocaleTimeString(undefined, {
+                            hour: '2-digit', minute: '2-digit', second: '2-digit',
+                          })}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          {install.device_type === 'desktop' ? (
+                            <Monitor className="w-4 h-4 text-[var(--text-muted)]" />
+                          ) : (
+                            <Smartphone className="w-4 h-4 text-[var(--text-muted)]" />
+                          )}
+                          <div>
+                            <div className="font-medium capitalize">
+                              {install.device_type || 'Unknown'}
+                            </div>
+                            <div className="text-xs text-[var(--text-muted)]">
+                              {install.platform || 'Unknown'}{install.os_version ? ` ${install.os_version}` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap hidden md:table-cell">
+                        {install.browser || 'Unknown'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap font-mono text-xs hidden lg:table-cell">
+                        {install.screen_resolution || '—'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-xs hidden lg:table-cell">
+                        {install.language || '—'}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap hidden md:table-cell">
+                        <span className="px-2 py-0.5 rounded-full text-xs border border-[var(--accent-cyan)]/30 bg-[var(--accent-cyan)]/10 text-[var(--accent-cyan)]">
+                          {install.install_method === 'ios-instructions'
+                            ? 'Home screen'
+                            : install.install_method === 'button'
+                            ? 'Install button'
+                            : 'Browser'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {install.customer_name || install.customer_email ? (
+                          <div>
+                            <div className="font-medium text-xs">{install.customer_name || '—'}</div>
+                            <div className="text-xs text-[var(--text-muted)]">{install.customer_email}</div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--text-muted)] flex items-center gap-1">
+                            <Globe className="w-3 h-3" />
+                            Anonymous
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { trackAppInstall } from '@/lib/installTracking';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -14,7 +15,10 @@ export function usePWAInstall() {
     if (stored === 'true') setIsInstalled(true);
 
     const standalone = window.matchMedia('(display-mode: standalone)').matches;
-    if (standalone) setIsInstalled(true);
+    if (standalone) {
+      setIsInstalled(true);
+      void trackAppInstall('native');
+    }
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -24,6 +28,7 @@ export function usePWAInstall() {
       setIsInstalled(true);
       localStorage.setItem('protech-pwa-installed', 'true');
       setDeferredPrompt(null);
+      void trackAppInstall('native');
     };
 
     window.addEventListener('beforeinstallprompt', handler);
@@ -41,6 +46,7 @@ export function usePWAInstall() {
     if (outcome === 'accepted') {
       setIsInstalled(true);
       localStorage.setItem('protech-pwa-installed', 'true');
+      await trackAppInstall('button');
     }
     setDeferredPrompt(null);
   };
