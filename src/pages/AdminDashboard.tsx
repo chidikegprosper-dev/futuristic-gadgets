@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Users, ShoppingCart, Mail, Phone, Clock, ArrowLeft, RefreshCw, Package, Eye, TrendingUp, Search, X, Repeat, MousePointerClick, MessageCircle, Send, Download, Smartphone, Monitor, Globe } from 'lucide-react';
+import { Users, ShoppingCart, Mail, Phone, Clock, ArrowLeft, RefreshCw, Package, Eye, TrendingUp, Search, X, Repeat, MousePointerClick, MessageCircle, Send, Download, Smartphone, Monitor, Globe, Filter } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/format';
 const ADMIN_PASSWORD = "Protech2026";
@@ -61,6 +61,9 @@ const [passInput, setPassInput] = useState("");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [installDeviceFilter, setInstallDeviceFilter] = useState('all');
+  const [installOsFilter, setInstallOsFilter] = useState('all');
+  const [installBrowserFilter, setInstallBrowserFilter] = useState('all');
   const [selectedVisitor, setSelectedVisitor] = useState<VisitorCart | null>(null);
 
   const fetchVisitors = useCallback(async () => {
@@ -109,6 +112,26 @@ const [passInput, setPassInput] = useState("");
     }
     return true;
   });
+
+  const installDeviceTypes = Array.from(
+    new Set(installs.map((i) => i.device_type).filter((d): d is string => Boolean(d)))
+  ).sort();
+  const installOses = Array.from(
+    new Set(installs.map((i) => i.platform).filter((p): p is string => Boolean(p)))
+  ).sort();
+  const installBrowsers = Array.from(
+    new Set(installs.map((i) => i.browser).filter((b): b is string => Boolean(b)))
+  ).sort();
+
+  const filteredInstalls = installs.filter((i) => {
+    if (installDeviceFilter !== 'all' && (i.device_type || 'unknown') !== installDeviceFilter) return false;
+    if (installOsFilter !== 'all' && (i.platform || 'unknown') !== installOsFilter) return false;
+    if (installBrowserFilter !== 'all' && (i.browser || 'unknown') !== installBrowserFilter) return false;
+    return true;
+  });
+
+  const installFiltersActive =
+    installDeviceFilter !== 'all' || installOsFilter !== 'all' || installBrowserFilter !== 'all';
 
   const stats = {
     total: visitors.length,
@@ -421,8 +444,59 @@ const [passInput, setPassInput] = useState("");
           <h2 className="text-xl font-bold font-display">
             App <span className="gradient-text-cyan">Installs</span>
           </h2>
-          <span className="text-sm text-[var(--text-muted)]">({installs.length})</span>
+          <span className="text-sm text-[var(--text-muted)]">
+            ({installFiltersActive ? `${filteredInstalls.length} of ${installs.length}` : installs.length})
+          </span>
         </div>
+
+        {installs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 mb-4">
+            <Filter className="w-4 h-4 text-[var(--text-muted)]" />
+            <select
+              value={installDeviceFilter}
+              onChange={(e) => setInstallDeviceFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg bg-[var(--bg-card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[var(--accent-cyan)]/50 transition-colors"
+            >
+              <option value="all">All device types</option>
+              {installDeviceTypes.map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+            </select>
+            <select
+              value={installOsFilter}
+              onChange={(e) => setInstallOsFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg bg-[var(--bg-card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[var(--accent-cyan)]/50 transition-colors"
+            >
+              <option value="all">All operating systems</option>
+              {installOses.map((os) => (
+                <option key={os} value={os}>{os}</option>
+              ))}
+            </select>
+            <select
+              value={installBrowserFilter}
+              onChange={(e) => setInstallBrowserFilter(e.target.value)}
+              className="px-3 py-2 rounded-lg bg-[var(--bg-card)] border border-[var(--border)] text-sm focus:outline-none focus:border-[var(--accent-cyan)]/50 transition-colors"
+            >
+              <option value="all">All browsers</option>
+              {installBrowsers.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+            {installFiltersActive && (
+              <button
+                onClick={() => {
+                  setInstallDeviceFilter('all');
+                  setInstallOsFilter('all');
+                  setInstallBrowserFilter('all');
+                }}
+                className="flex items-center gap-1 px-3 py-2 rounded-lg text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+              >
+                <X className="w-4 h-4" />
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
 
         {loading ? (
           <div className="h-24 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] shimmer" />
@@ -432,7 +506,21 @@ const [passInput, setPassInput] = useState("");
             <p className="text-[var(--text-secondary)]">No app installs yet.</p>
             <p className="text-sm text-[var(--text-muted)] mt-1">Installs are recorded when someone adds the app to their device.</p>
           </div>
-        ) : (
+        ) : filteredInstalls.length === 0 ? (
+          <div className="text-center py-12 rounded-xl border border-[var(--border)] bg-[var(--bg-card)]">
+            <p className="text-[var(--text-secondary)]">No installs match these filters.</p>
+            <button
+              onClick={() => {
+                setInstallDeviceFilter('all');
+                setInstallOsFilter('all');
+                setInstallBrowserFilter('all');
+              }}
+              className="mt-3 px-4 py-2 rounded-lg border border-[var(--border-light)] text-sm font-medium hover:border-[var(--accent-cyan)]/50 transition-all"
+            >
+              Clear filters
+            </button>
+          </div>
+        ) :(
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -448,7 +536,7 @@ const [passInput, setPassInput] = useState("");
                   </tr>
                 </thead>
                 <tbody>
-                  {installs.map((install) => (
+                  {filteredInstalls.map((install) => (
                     <tr
                       key={install.id}
                       className="border-b border-[var(--border)] last:border-b-0 hover:bg-white/[0.03] transition-colors"
